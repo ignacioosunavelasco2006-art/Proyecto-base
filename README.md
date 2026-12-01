@@ -29,6 +29,7 @@ Joyeria/
 ├── backend/
 │   ├── conexion.js            # Conexión a MongoDB
 │   ├── ayudas.js              # Funciones compartidas
+│   ├── errores.js             # Qué responder cuando algo falla
 │   └── rutas/
 │       ├── reportes.js        # Más vistos y más comprados
 │       ├── catalogo.js        # Lista, búsqueda y detalle de productos
@@ -73,6 +74,8 @@ npm start
 ```
 
 Abre **http://localhost:3000** en el navegador.
+
+Por seguridad, el servidor solo acepta conexiones desde el mismo equipo.
 
 ### Usar MongoDB Atlas (opcional)
 
@@ -157,6 +160,19 @@ Invoke-RestMethod -Method Post -Uri http://localhost:3000/api/categorias -Conten
 Invoke-RestMethod http://localhost:3000/api/categorias
 ```
 
+### Respuestas de error
+
+Los errores llegan como `{ "error": "mensaje" }`.
+
+| Código | Significa |
+|---|---|
+| 400 | Los datos enviados están mal |
+| 404 | No se encontró lo que se pedía |
+| 409 | Valor repetido en un campo único |
+| 413 | El envío es demasiado grande |
+| 500 | Fallo interno del servidor |
+| 503 | No hay conexión con la base de datos |
+
 ## Flujo de compra
 
 1. El cliente navega o busca y abre el detalle (se cuenta una **vista**).
@@ -167,7 +183,8 @@ Invoke-RestMethod http://localhost:3000/api/categorias
 
 ## Limitaciones conocidas
 
-- La base valida los datos, pero los mensajes de error todavía son poco claros.
+- La API no pide usuario ni contraseña.
+- Se puede restar unidades enviando cantidades negativas, y un carrito ya pagado se puede volver a pagar.
 - El número de pedido se calcula con `countDocuments`; con compras simultáneas podría repetirse (en producción, usar un contador atómico).
 - No hay panel de administración visual: el CRUD se usa por la API o desde el cliente de MongoDB.
 - El pago es una simulación; no hay pasarela real.

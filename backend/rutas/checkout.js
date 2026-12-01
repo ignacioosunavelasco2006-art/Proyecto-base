@@ -5,6 +5,7 @@
 const express = require('express');
 const { obtenerDb } = require('../conexion');
 const { convertirEnId, manejarErrores } = require('../ayudas');
+const { ErrorDeApi } = require('../errores');
 
 const rutas = express.Router();
 
@@ -14,11 +15,15 @@ rutas.post('/carritos/:id/checkout', manejarErrores(async (peticion, respuesta) 
 
   // Paso 1: buscar el carrito y comprobar que tenga productos
   const carrito = await db.collection('carritos').findOne({
-    _id: convertirEnId(peticion.params.id),
+    _id: convertirEnId(peticion.params.id, 'carrito'),
   });
 
-  if (!carrito || !carrito.items.length) {
-    throw new Error('Carrito vacío');
+  if (!carrito) {
+    throw new ErrorDeApi(404, 'Carrito no encontrado');
+  }
+
+  if (!carrito.items.length) {
+    throw new ErrorDeApi(400, 'Carrito vacío');
   }
 
   // Paso 2: "cobrar" (Math.random da un número entre 0 y 1)

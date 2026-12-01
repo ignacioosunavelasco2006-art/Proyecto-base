@@ -3,18 +3,22 @@
 // =====================================================================
 
 const { ObjectId } = require('mongodb');
+const { ErrorDeApi } = require('./errores');
 
 // Convierte un texto en el tipo de id que usa MongoDB
-function convertirEnId(texto) {
+// Un id válido tiene 24 caracteres: números y letras de la "a" a la "f"
+function convertirEnId(texto, campo = 'id') {
+  if (typeof texto !== 'string' || !/^[0-9a-f]{24}$/i.test(texto)) {
+    throw new ErrorDeApi(400, `El campo "${campo}" no es un identificador válido`);
+  }
+
   return new ObjectId(texto);
 }
 
-// Envuelve una ruta: si algo falla, responde con un error 400
+// Envuelve una ruta: si algo falla, envía el error a errores.js
 function manejarErrores(ruta) {
-  return (peticion, respuesta) => {
-    ruta(peticion, respuesta).catch(error => {
-      respuesta.status(400).json({ error: error.message });
-    });
+  return (peticion, respuesta, siguiente) => {
+    ruta(peticion, respuesta).catch(siguiente);
   };
 }
 
@@ -35,7 +39,7 @@ function convertirTipos(datos) {
   const resultado = { ...datos };
 
   if (typeof resultado.productoId === 'string') {
-    resultado.productoId = convertirEnId(resultado.productoId);
+    resultado.productoId = convertirEnId(resultado.productoId, 'productoId');
   }
 
   // Si la fecha no es válida, se deja igual para que la base la rechace

@@ -5,13 +5,32 @@
 const express = require('express');
 const { obtenerDb } = require('../conexion');
 const { convertirEnId, manejarErrores } = require('../ayudas');
+const { ErrorDeApi } = require('../errores');
 
 const rutas = express.Router();
 
+// Comprueba que un dato de la dirección sea un texto corto (o no venga)
+function leerTexto(valor, campo) {
+  if (valor === undefined) {
+    return '';
+  }
+
+  if (typeof valor !== 'string' || valor.length > 100) {
+    throw new ErrorDeApi(400, `El campo "${campo}" debe ser un texto de hasta 100 caracteres`);
+  }
+
+  return valor;
+}
+
+// Hace que símbolos como ( ) * ? se busquen tal cual, sin significado especial
+function escaparBusqueda(texto) {
+  return texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 // Lista de productos. Ejemplo: /api/productos?categoria=relojes&q=acero
 rutas.get('/productos', manejarErrores(async (peticion, respuesta) => {
-  const categoria = peticion.query.categoria;
-  const busqueda = peticion.query.q;
+  const categoria = leerTexto(peticion.query.categoria, 'categoria');
+  const busqueda = leerTexto(peticion.query.q, 'q');
 
   // Siempre mostramos solo los productos activos
   const filtro = { activo: true };
@@ -24,9 +43,11 @@ rutas.get('/productos', manejarErrores(async (peticion, respuesta) => {
   // Si escribieron algo, lo buscamos en el nombre O en la descripción
   // ('i' significa que no importan mayúsculas ni minúsculas)
   if (busqueda) {
+    const patron = escaparBusqueda(busqueda);
+
     filtro.$or = [
-      { nombre: { $regex: busqueda, $options: 'i' } },
-      { descripcion: { $regex: busqueda, $options: 'i' } },
+      { nombre: { $regex: patron, $options: 'i' } },
+      { descripcion: { $regex: patron, $options: 'i' } },
     ];
   }
 
@@ -46,6 +67,11 @@ rutas.get('/ver/:id', manejarErrores(async (peticion, respuesta) => {
     { $inc: { 'contadores.vistas': 1 } },
     { returnDocument: 'after' },
   );
+
+  // Si no existe, no se registra ninguna vista
+  if (!producto) {
+    throw new ErrorDeApi(404, 'Producto no encontrado');
+  }
 
   // Paso 2: guardar el evento con la fecha (historial de vistas)
   await db.collection('eventos').insertOne({

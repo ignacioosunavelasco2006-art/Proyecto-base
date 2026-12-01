@@ -5,8 +5,22 @@
 const express = require('express');
 const { obtenerDb } = require('../conexion');
 const { convertirEnId, manejarErrores, calcularTotal } = require('../ayudas');
+const { ErrorDeApi } = require('../errores');
 
 const rutas = express.Router();
+
+// Busca un carrito por su id. Si no existe, responde 404
+async function buscarCarrito(id) {
+  const carrito = await obtenerDb().collection('carritos').findOne({
+    _id: convertirEnId(id, 'carrito'),
+  });
+
+  if (!carrito) {
+    throw new ErrorDeApi(404, 'Carrito no encontrado');
+  }
+
+  return carrito;
+}
 
 // Crear un carrito vacío
 rutas.post('/carritos', manejarErrores(async (peticion, respuesta) => {
@@ -29,13 +43,15 @@ rutas.post('/carritos/:id/items', manejarErrores(async (peticion, respuesta) => 
   const carritos = db.collection('carritos');
 
   // Paso 1: buscar el carrito y el producto
-  const carrito = await carritos.findOne({
-    _id: convertirEnId(peticion.params.id),
-  });
+  const carrito = await buscarCarrito(peticion.params.id);
 
   const producto = await db.collection('productos').findOne({
-    _id: convertirEnId(peticion.body.productoId),
+    _id: convertirEnId(peticion.body.productoId, 'productoId'),
   });
+
+  if (!producto || !producto.activo) {
+    throw new ErrorDeApi(404, 'Producto no disponible');
+  }
 
   // Si no indican cantidad, es 1
   const cantidad = peticion.body.cantidad || 1;
@@ -73,9 +89,7 @@ rutas.post('/carritos/:id/items', manejarErrores(async (peticion, respuesta) => 
 rutas.delete('/carritos/:id/items/:pid', manejarErrores(async (peticion, respuesta) => {
   const carritos = obtenerDb().collection('carritos');
 
-  const carrito = await carritos.findOne({
-    _id: convertirEnId(peticion.params.id),
-  });
+  const carrito = await buscarCarrito(peticion.params.id);
 
   // Nos quedamos con todos los productos MENOS el que queremos quitar
   carrito.items = carrito.items.filter(
