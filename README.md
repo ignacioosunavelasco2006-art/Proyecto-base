@@ -25,7 +25,17 @@ Aplicación web de una tienda en línea de joyas y relojes, hecha con **Node.js,
 
 ```
 Joyeria/
-├── server.js                  # Backend: API, CRUD, carrito, checkout y reportes
+├── server.js                  # Arranque: une las piezas y enciende el servidor
+├── backend/
+│   ├── conexion.js            # Conexión a MongoDB
+│   ├── ayudas.js              # Funciones compartidas
+│   ├── datosDeEjemplo.js      # Datos iniciales si la base está vacía
+│   └── rutas/
+│       ├── reportes.js        # Más vistos y más comprados
+│       ├── catalogo.js        # Lista, búsqueda y detalle de productos
+│       ├── carrito.js         # Crear carrito, añadir y quitar
+│       ├── checkout.js        # Pago y pedido
+│       └── crud.js            # CRUD de todas las colecciones
 ├── package.json               # Dependencias y script de arranque
 ├── .gitignore                 # Excluye node_modules
 ├── public/                    # Frontend (lo sirve Express)
