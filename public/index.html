@@ -4,60 +4,89 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Joyería Boliviana</title>
+  <title>Joyería &amp; Relojería</title>
   <link rel="stylesheet" href="estilos.css">
 </head>
 
 <body>
 
-  <!-- ============ CABECERA: título, buscador y reportes ============ -->
-  <header>
-    <h1>Añadidos Bolivia</h1>
-    <input id="q" placeholder="Buscar joya o reloj...">
-    <button onclick="cargarProductos()">Buscar</button>
-    <button class="sec" onclick="mostrarReportes()">Reportes</button>
+  <!-- ============ CABECERA: marca, buscador, reportes y carrito ============ -->
+  <header class="cabecera">
+    <div class="contenedor cabecera-fila">
+      <a class="marca" href="/">Joyería <span>&amp;</span> Relojería</a>
+
+      <!-- Al ser un formulario, también se busca con la tecla Enter -->
+      <form class="buscador" role="search" onsubmit="buscar(event)">
+        <input id="q" type="search" maxlength="100" placeholder="Buscar joya o reloj" aria-label="Buscar joya o reloj">
+        <button class="boton" type="submit">Buscar</button>
+      </form>
+
+      <div class="acciones">
+        <button class="boton claro" type="button" onclick="mostrarReportes()">Reportes</button>
+        <button class="boton claro" type="button" onclick="irAlCarrito()">
+          Carrito <span class="contador" id="contador">0</span>
+        </button>
+      </div>
+    </div>
   </header>
 
-  <!-- ============ CATEGORÍAS (los botones los crea app.js) ========= -->
-  <nav id="cats"></nav>
+  <!-- ============ CATEGORÍAS (los botones los crea app.js) ================= -->
+  <nav class="contenedor categorias" id="cats" aria-label="Categorías"></nav>
 
-  <main>
+  <main class="contenedor principal">
 
-    <!-- ============ CATÁLOGO (los productos los crea app.js) ======= -->
+    <!-- ============ CATÁLOGO (los productos los crea app.js) =============== -->
     <section>
-      <div class="grid" id="lista"></div>
+      <div class="titulo-seccion">
+        <h1 id="titulo">Todos los productos</h1>
+        <p id="resultados" class="tenue"></p>
+      </div>
+
+      <div class="grilla" id="lista"></div>
     </section>
 
-    <!-- ============ CARRITO Y PAGO ================================= -->
-    <aside>
-      <h3>🛒 Carrito</h3>
+    <!-- ============ CARRITO Y PAGO ========================================= -->
+    <aside class="panel" id="panelCarrito">
+      <h2>Tu carrito</h2>
 
-      <!-- Tabla con los productos del carrito -->
+      <!-- Productos del carrito -->
       <div id="carrito"></div>
 
       <!-- Formulario de pago: oculto mientras el carrito esté vacío -->
-      <div id="pago" style="display:none">
-        <hr>
-        <input id="nom" placeholder="Nombre">
-        <input id="mail" placeholder="Email">
-        <select id="met">
+      <form id="pago" style="display:none" onsubmit="pagar(event)" novalidate>
+        <h3>Datos de pago</h3>
+
+        <label for="nom">Nombre</label>
+        <input id="nom" autocomplete="name" maxlength="100">
+
+        <label for="mail">Correo</label>
+        <input id="mail" type="email" autocomplete="email" maxlength="100">
+
+        <label for="met">Método de pago</label>
+        <select id="met" onchange="cambiarMetodo()">
           <option value="tarjeta">Tarjeta de crédito</option>
           <option value="paypal">PayPal</option>
         </select>
-        <input id="num" placeholder="N° tarjeta / cuenta PayPal">
-        <button onclick="pagar()">Pagar pedido</button>
-      </div>
+
+        <label for="num" id="etiquetaNum">Número de tarjeta</label>
+        <input id="num" inputmode="numeric" placeholder="De 13 a 19 dígitos">
+
+        <button class="boton ancho" id="botonPagar" type="submit">Pagar pedido</button>
+      </form>
 
       <!-- Mensaje de pago aprobado o rechazado -->
-      <div id="res"></div>
+      <div id="res" role="status"></div>
     </aside>
 
   </main>
 
-  <!-- ============ VENTANA EMERGENTE: detalle y reportes ============ -->
-  <!-- Se cierra al hacer clic en el fondo oscuro -->
-  <div id="modal" onclick="if(event.target==this)this.style.display='none'">
-    <div class="box" id="det"></div>
+  <!-- ============ VENTANA EMERGENTE: detalle y reportes =================== -->
+  <!-- Se cierra con la X, con la tecla Esc o al hacer clic en el fondo -->
+  <div id="modal" onclick="if (event.target === this) cerrarVentana()">
+    <div class="ventana" role="dialog" aria-modal="true">
+      <button class="cerrar" type="button" onclick="cerrarVentana()" aria-label="Cerrar">✕</button>
+      <div id="det"></div>
+    </div>
   </div>
 
   <script src="app.js"></script>
