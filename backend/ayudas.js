@@ -29,4 +29,26 @@ function calcularTotal(items) {
   return Number(total.toFixed(2));
 }
 
-module.exports = { convertirEnId, manejarErrores, calcularTotal };
+// El JSON solo tiene textos, pero la base exige ids y fechas reales.
+// Esta función convierte los campos "productoId" y "fecha" que lleguen.
+function convertirTipos(datos) {
+  const resultado = { ...datos };
+
+  if (typeof resultado.productoId === 'string') {
+    resultado.productoId = convertirEnId(resultado.productoId);
+  }
+
+  // Si la fecha no es válida, se deja igual para que la base la rechace
+  if (typeof resultado.fecha === 'string' && !isNaN(Date.parse(resultado.fecha))) {
+    resultado.fecha = new Date(resultado.fecha);
+  }
+
+  // También los productos dentro de un carrito o pedido
+  if (Array.isArray(resultado.items)) {
+    resultado.items = resultado.items.map(convertirTipos);
+  }
+
+  return resultado;
+}
+
+module.exports = { convertirEnId, manejarErrores, calcularTotal, convertirTipos };

@@ -9,8 +9,7 @@
 // =====================================================================
 
 const express = require('express');
-const { conectar } = require('./backend/conexion');
-const { crearDatosDeEjemplo } = require('./backend/datosDeEjemplo');
+const { conectar, obtenerDb } = require('./backend/conexion');
 
 // Creamos la aplicación
 const app = express();
@@ -27,7 +26,13 @@ app.use('/api', require('./backend/rutas/crud'));      // siempre al final
 // Arranque: conectar a MongoDB y encender el servidor
 async function arrancar() {
   await conectar();
-  await crearDatosDeEjemplo();
+
+  // Aviso si todavía no se cargaron los datos
+  const cantidadDeProductos = await obtenerDb().collection('productos').countDocuments();
+
+  if (cantidadDeProductos === 0) {
+    console.log('La base está vacía. Ejecuta los scripts de la carpeta basedatos/ (ver README).');
+  }
 
   app.listen(3000, () => console.log('http://localhost:3000'));
 }

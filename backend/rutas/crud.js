@@ -7,7 +7,7 @@
 
 const express = require('express');
 const { obtenerDb } = require('../conexion');
-const { convertirEnId, manejarErrores } = require('../ayudas');
+const { convertirEnId, manejarErrores, convertirTipos } = require('../ayudas');
 
 const rutas = express.Router();
 
@@ -54,7 +54,7 @@ rutas.post('/:col', manejarErrores(async (peticion, respuesta) => {
   const coleccion = obtenerDb().collection(peticion.params.col);
 
   // "..." copia todos los campos que llegaron y añadimos la fecha
-  const documento = { ...peticion.body, creadoEn: new Date() };
+  const documento = { ...convertirTipos(peticion.body), creadoEn: new Date() };
 
   const resultado = await coleccion.insertOne(documento);
   documento._id = resultado.insertedId;
@@ -70,7 +70,7 @@ rutas.put('/:col/:id', manejarErrores(async (peticion, respuesta) => {
 
   const documento = await coleccion.findOneAndUpdate(
     { _id: convertirEnId(peticion.params.id) },
-    { $set: peticion.body },
+    { $set: convertirTipos(peticion.body) },
     { returnDocument: 'after' },
   );
 
