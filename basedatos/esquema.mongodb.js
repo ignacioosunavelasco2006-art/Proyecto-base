@@ -131,7 +131,14 @@ base.createCollection("pedidos", { validator: { $jsonSchema: {
       },
     },
     estado: { enum: ["pagado", "rechazado"] },
-    // "cliente" se definirá en la fase 4 (carrito y pago)
+    cliente: {                           // copia del comprador + referencia a "clientes"
+      bsonType: "object",
+      properties: {
+        clienteId: { bsonType: "objectId" },
+        nombre: texto,
+        email: texto,
+      },
+    },
   },
 } } });
 
@@ -161,6 +168,7 @@ base.productos.createIndex({ "contadores.compras": -1 });             // más co
 
 base.clientes.createIndex({ email: 1 }, { unique: true });            // un cliente por correo
 
+base.pedidos.createIndex({ numero: 1 }, { unique: true });            // número sin repetir
 base.pedidos.createIndex({ fecha: -1 });                              // pedidos recientes
 
 base.eventos.createIndex({ productoId: 1, fecha: -1 });               // historial por producto

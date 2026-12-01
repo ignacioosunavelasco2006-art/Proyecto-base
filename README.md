@@ -30,6 +30,7 @@ Joyeria/
 │   ├── conexion.js            # Conexión a MongoDB
 │   ├── ayudas.js              # Funciones compartidas
 │   ├── errores.js             # Qué responder cuando algo falla
+│   ├── validaciones.js        # Cantidades y datos de pago
 │   └── rutas/
 │       ├── reportes.js        # Más vistos y más comprados
 │       ├── catalogo.js        # Lista, búsqueda y detalle de productos
@@ -100,7 +101,7 @@ Base: `joyeria`. Colecciones:
 | `productos` | `sku`, `nombre`, `descripcion`, `categoriaSlug`, `precio`, `moneda`, `imagenes[]`, `atributos{}`, `contadores{vistas, compras}`, `activo` |
 | `clientes` | `nombre`, `email`, `direccion` |
 | `carritos` | `items[{productoId, nombre, precio, cantidad}]`, `total`, `estado` (activo / convertido) |
-| `pedidos` | `numero`, `cliente`, `items` (copia), `total`, `pago{metodo, referencia, aprobado}`, `estado` (pagado / rechazado) |
+| `pedidos` | `numero`, `cliente{clienteId, nombre, email}`, `items` (copia), `total`, `pago{metodo, referencia, aprobado}`, `estado` (pagado / rechazado) |
 | `eventos` | `productoId`, `tipo: "vista"`, `fecha` |
 
 Ejemplo de producto:
@@ -122,9 +123,13 @@ Ejemplo de producto:
 - **Contadores en el producto + colección `eventos`:** `$inc` es atómico y el ranking de más vistos o comprados es una consulta con `sort`. `eventos` conserva el historial con fecha para análisis futuros.
 - **Copia de nombre y precio en carrito y pedido:** si el precio cambia después, los pedidos históricos no se alteran, y no se necesitan joins.
 - **Categorías por `slug`:** filtros sin joins y URLs legibles.
-- **Seguridad del pago:** solo se guardan los últimos 4 dígitos (`referencia`), nunca el número completo.
+- **Seguridad del pago:** nunca se guarda el número completo; `referencia` tiene los últimos 4 dígitos de la tarjeta o la cuenta PayPal oculta (`an**`).
+- **Comprador:** se guarda una vez en `clientes` (por correo) y cada pedido lleva una copia con su `clienteId`.
+- **Sin pagos dobles:** el carrito se reserva con una sola operación atómica antes de crear el pedido.
+- **Cambios simultáneos:** el carrito tiene un número de `version` para no perder productos.
+- **Número de pedido:** el índice único impide repetidos; si dos pedidos coinciden, uno toma el siguiente.
 - **Validación en las 6 colecciones:** `$jsonSchema` exige los campos y tipos necesarios, pero permite campos extra.
-- **Índices:** `sku`, `slug` y `email` únicos; `categoriaSlug` para el listado; texto en nombre y descripción; contadores para los reportes; fecha en `pedidos` y `eventos`.
+- **Índices:** `sku`, `slug` y `email` únicos; `categoriaSlug` para el listado; texto en nombre y descripción; contadores para los reportes; `numero` único y fecha en `pedidos` y `eventos`.
 - **Sin control de stock**, según lo pedido en el enunciado.
 
 ## API REST
@@ -168,7 +173,7 @@ Los errores llegan como `{ "error": "mensaje" }`.
 |---|---|
 | 400 | Los datos enviados están mal |
 | 404 | No se encontró lo que se pedía |
-| 409 | Valor repetido en un campo único |
+| 409 | Valor repetido, o carrito ya pagado |
 | 413 | El envío es demasiado grande |
 | 500 | Fallo interno del servidor |
 | 503 | No hay conexión con la base de datos |
@@ -177,14 +182,14 @@ Los errores llegan como `{ "error": "mensaje" }`.
 
 1. El cliente navega o busca y abre el detalle (se cuenta una **vista**).
 2. Añade productos al carrito y puede seguir buscando.
-3. Al pagar elige tarjeta o PayPal e ingresa su número o cuenta.
+3. Al pagar escribe nombre y correo, elige tarjeta (13 a 19 dígitos) o PayPal (correo de la cuenta). Cada producto admite de 1 a 99 unidades.
 4. El sistema aprueba o rechaza el pago al azar (80 % de aprobación).
 5. Si se aprueba: el pedido queda `pagado`, se suman las **compras** de cada producto y el carrito se cierra. Si se rechaza: el pedido queda `rechazado` y el carrito sigue activo para reintentar.
 
 ## Limitaciones conocidas
 
 - La API no pide usuario ni contraseña.
-- Se puede restar unidades enviando cantidades negativas, y un carrito ya pagado se puede volver a pagar.
-- El número de pedido se calcula con `countDocuments`; con compras simultáneas podría repetirse (en producción, usar un contador atómico).
+- El CRUD genérico permite cambiar a mano precios, carritos y pedidos.
+- Pago y contadores no usan transacciones: un corte a mitad del proceso podría dejarlos incompletos.
 - No hay panel de administración visual: el CRUD se usa por la API o desde el cliente de MongoDB.
 - El pago es una simulación; no hay pasarela real.
