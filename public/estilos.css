@@ -1,0 +1,203 @@
+/* =====================================================
+   ESTILOS DE LA TIENDA
+   ===================================================== */
+
+
+/* ---------- Generales ---------- */
+
+body {
+  font-family: Georgia, serif;
+  margin: 0;
+  background: #faf7f2;
+  color: #2b2b2b;
+}
+
+input,
+select,
+button {
+  padding: 8px 12px;
+  font: inherit;
+  border-radius: 4px;
+  border: 1px solid #bbb;
+}
+
+button {
+  background: #b08d3c;        /* dorado */
+  color: #fff;
+  border: 0;
+  cursor: pointer;
+}
+
+button.sec {                  /* botón secundario (gris) */
+  background: #777;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+td,
+th {
+  padding: 4px;
+  border-bottom: 1px solid #eee;
+  text-align: left;
+}
+
+
+/* ---------- Cabecera ---------- */
+
+header {
+  background: #1f1a14;
+  color: #e8d9b5;
+  padding: 14px 24px;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+header h1 {
+  margin: 0;
+  font-size: 22px;
+  flex: 1;                    /* ocupa el espacio libre */
+}
+
+
+/* ---------- Menú de categorías ---------- */
+
+nav {
+  padding: 12px 24px;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+nav button {
+  background: #fff;
+  color: #333;
+  border: 1px solid #ccc;
+}
+
+nav button.on {               /* categoría seleccionada */
+  background: #b08d3c;
+  color: #fff;
+}
+
+
+/* ---------- Distribución: catálogo a la izquierda, carrito a la derecha ---------- */
+
+main {
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  gap: 20px;
+  padding: 0 24px 24px;
+}
+
+/* En pantallas pequeñas, todo en una sola columna */
+@media (max-width: 800px) {
+  main {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+/* ---------- Tarjetas de productos ---------- */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 14px;
+}
+
+.card {
+  background: #fff;
+  border-radius: 6px;
+  padding: 10px;
+  box-shadow: 0 1px 4px #0002;
+}
+
+.card img {
+  width: 100%;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.card h3 {
+  font-size: 15px;
+  margin: 6px 0;
+}
+
+
+/* ---------- Cajas blancas: carrito y ventana emergente ---------- */
+
+aside,
+.box {
+  background: #fff;
+  padding: 14px;
+  border-radius: 6px;
+  box-shadow: 0 1px 4px #0002;
+}
+
+
+/* ---------- Formulario de pago ---------- */
+
+#pago input {
+  width: 94%;
+  margin-bottom: 6px;
+}
+
+#pago select {
+  width: 100%;
+  margin-bottom: 6px;
+}
+
+#pago button {
+  width: 100%;
+}
+
+
+/* ---------- Ventana emergente ---------- */
+
+#modal {
+  position: fixed;
+  inset: 0;                   /* cubre toda la pantalla */
+  background: #000a;
+  display: none;              /* oculta hasta que app.js la muestre */
+  align-items: center;
+  justify-content: center;
+}
+
+#modal .box {
+  max-width: 560px;
+  width: 90%;
+  max-height: 90vh;
+  overflow: auto;
+}
+
+#modal .thumbs img {          /* fotos pequeñas */
+  width: 32%;
+  cursor: pointer;
+}
+
+#modal .main {                /* foto grande */
+  width: 100%;
+}
+
+
+/* ---------- Mensajes del pago ---------- */
+
+.msg {
+  padding: 8px;
+  border-radius: 4px;
+  margin-top: 8px;
+}
+
+.ok {
+  background: #d9f2d9;        /* verde: aprobado */
+}
+
+.no {
+  background: #f7d6d6;        /* rojo: rechazado */
+}
