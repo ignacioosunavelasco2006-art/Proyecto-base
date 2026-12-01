@@ -17,6 +17,9 @@
 // 1. VARIABLES: lo que la página necesita recordar
 // ---------------------------------------------------------------------
 
+// Cómo se muestra la moneda en pantalla (en la base se guarda como "BOB")
+const MONEDA = 'Bs.';
+
 // Categoría elegida ('' significa "Todo")
 let categoriaActual = '';
 
@@ -25,6 +28,9 @@ let carritoId = localStorage.getItem('cartId');
 
 // Contenido del carrito
 let carrito = { items: [], total: 0 };
+
+// true mientras se está pagando (evita enviar el pago dos veces)
+let pagando = false;
 
 
 // ---------------------------------------------------------------------
@@ -67,7 +73,15 @@ async function iniciar() {
 
   elemento('cats').innerHTML = botonTodo + botones.join('');
 
-  // Paso 2: si ya teníamos un carrito, recuperarlo
+  // Paso 2: recuperar o crear el carrito
+  await prepararCarrito();
+
+  // Paso 3: mostrar productos
+  cargarProductos();
+}
+
+// Recupera el carrito guardado; si ya no sirve, crea uno nuevo
+async function prepararCarrito() {
   if (carritoId) {
     carrito = await llamarApi('/carritos/' + carritoId);
 
@@ -77,15 +91,12 @@ async function iniciar() {
     }
   }
 
-  // Paso 3: si no hay carrito, crear uno nuevo
   if (!carritoId) {
     carrito = await llamarApi('/carritos', 'POST');
     carritoId = carrito._id;
     localStorage.setItem('cartId', carritoId);
   }
 
-  // Paso 4: mostrar productos y carrito
-  cargarProductos();
   dibujarCarrito();
 }
 
@@ -134,7 +145,7 @@ function crearTarjeta(producto) {
       <small>${producto.descripcion}</small><br>
       <small>${caracteristicas}</small>
       <p>
-        <b>${producto.precio} BOB</b>
+        <b>${producto.precio} ${MONEDA}</b>
         <button onclick="agregarAlCarrito('${producto._id}')">Añadir</button>
       </p>
     </div>`;
@@ -165,7 +176,7 @@ async function verDetalle(id) {
     <p>${producto.descripcion}</p>
     <p>${caracteristicas}</p>
     <p>
-      <b>${producto.precio} BOB</b>
+      <b>${producto.precio} ${MONEDA}</b>
       <button onclick="agregarAlCarrito('${producto._id}')">Añadir al carrito</button>
     </p>`;
 
@@ -179,17 +190,34 @@ async function verDetalle(id) {
 // ---------------------------------------------------------------------
 
 async function agregarAlCarrito(productoId) {
-  carrito = await llamarApi(`/carritos/${carritoId}/items`, 'POST', {
+  if (pagando) return;
+
+  const respuesta = await llamarApi(`/carritos/${carritoId}/items`, 'POST', {
     productoId: productoId,
     cantidad: 1,
   });
 
-  dibujarCarrito();
+  await actualizarCarrito(respuesta);
 }
 
 async function quitarDelCarrito(productoId) {
-  carrito = await llamarApi(`/carritos/${carritoId}/items/${productoId}`, 'DELETE');
+  if (pagando) return;
 
+  const respuesta = await llamarApi(`/carritos/${carritoId}/items/${productoId}`, 'DELETE');
+
+  await actualizarCarrito(respuesta);
+}
+
+// Muestra el carrito que devolvió el backend, o el error si algo falló
+async function actualizarCarrito(respuesta) {
+  if (respuesta.error) {
+    mostrarMensaje('no', respuesta.error);
+    await prepararCarrito();     // por si el carrito ya se pagó en otra pestaña
+    return;
+  }
+
+  carrito = respuesta;
+  elemento('res').innerHTML = '';
   dibujarCarrito();
 }
 
@@ -217,10 +245,10 @@ function dibujarCarrito() {
 
   elemento('carrito').innerHTML = `
     <table>
-      <tr><th>#</th><th>Producto</th><th>Cant</th><th>BOB</th><th></th></tr>
+      <tr><th>#</th><th>Producto</th><th>Cant</th><th>${MONEDA}</th><th></th></tr>
       ${filas.join('')}
     </table>
-    <p><b>Total: ${carrito.total.toFixed(2)} BOB</b></p>`;
+    <p><b>Total: ${carrito.total.toFixed(2)} ${MONEDA}</b></p>`;
 }
 
 
@@ -229,10 +257,21 @@ function dibujarCarrito() {
 // ---------------------------------------------------------------------
 
 async function pagar() {
+  if (pagando) return;
+  pagando = true;
+
+  try {
+    await enviarPago();
+  } finally {
+    pagando = false;
+  }
+}
+
+async function enviarPago() {
   // Paso 1: enviar los datos del formulario al backend
   const pedido = await llamarApi(`/carritos/${carritoId}/checkout`, 'POST', {
     metodo: elemento('met').value,
-    numero: elemento('num').value || '0000',
+    numero: elemento('num').value,
     cliente: {
       nombre: elemento('nom').value,
       email: elemento('mail').value,
@@ -242,16 +281,17 @@ async function pagar() {
   // Paso 2: mostrar el resultado
   if (pedido.error) {
     mostrarMensaje('no', pedido.error);
+    await prepararCarrito();
     return;
   }
 
   if (pedido.pago.aprobado) {
-    mostrarMensaje('ok', `✅ Pedido #${pedido.numero} pagado. Total ${pedido.total} BOB`);
+    mostrarMensaje('ok', `✅ Pedido #${pedido.numero} pagado. Total ${pedido.total} ${MONEDA}`);
 
     // Ese carrito ya se usó: empezamos uno nuevo
     localStorage.removeItem('cartId');
     carritoId = null;
-    iniciar();
+    await prepararCarrito();
   } else {
     mostrarMensaje('no', `❌ Pago rechazado (pedido #${pedido.numero}). Intenta de nuevo.`);
   }

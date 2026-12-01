@@ -6,6 +6,7 @@ const express = require('express');
 const { obtenerDb } = require('../conexion');
 const { convertirEnId, manejarErrores, calcularTotal } = require('../ayudas');
 const { ErrorDeApi } = require('../errores');
+const { CANTIDAD_MAXIMA, leerCantidad } = require('../validaciones');
 
 const rutas = express.Router();
 
@@ -20,6 +21,39 @@ async function buscarCarrito(id) {
   }
 
   return carrito;
+}
+
+// Cambia los productos de un carrito activo sin perder cambios simultáneos.
+//
+// Cada carrito tiene un número de "version". Solo se guarda si nadie
+// lo modificó desde que lo leímos; si alguien lo hizo, se vuelve a leer.
+async function modificarCarrito(id, cambiar) {
+  const carritos = obtenerDb().collection('carritos');
+
+  for (let intento = 1; intento <= 20; intento++) {
+    const carrito = await buscarCarrito(id);
+
+    if (carrito.estado !== 'activo') {
+      throw new ErrorDeApi(409, 'Este carrito ya fue pagado');
+    }
+
+    const versionLeida = carrito.version ?? null;   // null = aún sin versión
+
+    cambiar(carrito);
+    carrito.total = calcularTotal(carrito.items);
+    carrito.version = (versionLeida || 0) + 1;
+
+    const resultado = await carritos.updateOne(
+      { _id: carrito._id, estado: 'activo', version: versionLeida },
+      { $set: { items: carrito.items, total: carrito.total, version: carrito.version } },
+    );
+
+    if (resultado.matchedCount === 1) {
+      return carrito;
+    }
+  }
+
+  throw new ErrorDeApi(409, 'El carrito está cambiando. Intenta de nuevo');
 }
 
 // Crear un carrito vacío
@@ -39,13 +73,9 @@ rutas.post('/carritos', manejarErrores(async (peticion, respuesta) => {
 
 // Añadir un producto al carrito
 rutas.post('/carritos/:id/items', manejarErrores(async (peticion, respuesta) => {
-  const db = obtenerDb();
-  const carritos = db.collection('carritos');
+  const cantidad = leerCantidad(peticion.body.cantidad);
 
-  // Paso 1: buscar el carrito y el producto
-  const carrito = await buscarCarrito(peticion.params.id);
-
-  const producto = await db.collection('productos').findOne({
+  const producto = await obtenerDb().collection('productos').findOne({
     _id: convertirEnId(peticion.body.productoId, 'productoId'),
   });
 
@@ -53,55 +83,42 @@ rutas.post('/carritos/:id/items', manejarErrores(async (peticion, respuesta) => 
     throw new ErrorDeApi(404, 'Producto no disponible');
   }
 
-  // Si no indican cantidad, es 1
-  const cantidad = peticion.body.cantidad || 1;
+  const carrito = await modificarCarrito(peticion.params.id, actual => {
+    // ¿El producto ya estaba en el carrito?
+    const itemExistente = actual.items.find(
+      item => String(item.productoId) === String(producto._id),
+    );
 
-  // Paso 2: ¿el producto ya estaba en el carrito?
-  const itemExistente = carrito.items.find(
-    item => String(item.productoId) === String(producto._id),
-  );
+    if (!itemExistente) {
+      // No estaba: lo agregamos copiando su nombre y precio
+      actual.items.push({
+        productoId: producto._id,
+        nombre: producto.nombre,
+        precio: producto.precio,
+        cantidad: cantidad,
+      });
+      return;
+    }
 
-  if (itemExistente) {
+    if (itemExistente.cantidad + cantidad > CANTIDAD_MAXIMA) {
+      throw new ErrorDeApi(400, `Máximo ${CANTIDAD_MAXIMA} unidades por producto`);
+    }
+
     // Ya estaba: solo aumentamos la cantidad
     itemExistente.cantidad += cantidad;
-  } else {
-    // No estaba: lo agregamos copiando su nombre y precio
-    carrito.items.push({
-      productoId: producto._id,
-      nombre: producto.nombre,
-      precio: producto.precio,
-      cantidad: cantidad,
-    });
-  }
-
-  // Paso 3: recalcular el total y guardar
-  carrito.total = calcularTotal(carrito.items);
-
-  await carritos.updateOne(
-    { _id: carrito._id },
-    { $set: { items: carrito.items, total: carrito.total } },
-  );
+  });
 
   respuesta.json(carrito);
 }));
 
 // Quitar un producto del carrito (:pid es el id del producto)
 rutas.delete('/carritos/:id/items/:pid', manejarErrores(async (peticion, respuesta) => {
-  const carritos = obtenerDb().collection('carritos');
-
-  const carrito = await buscarCarrito(peticion.params.id);
-
-  // Nos quedamos con todos los productos MENOS el que queremos quitar
-  carrito.items = carrito.items.filter(
-    item => String(item.productoId) !== peticion.params.pid,
-  );
-
-  carrito.total = calcularTotal(carrito.items);
-
-  await carritos.updateOne(
-    { _id: carrito._id },
-    { $set: { items: carrito.items, total: carrito.total } },
-  );
+  const carrito = await modificarCarrito(peticion.params.id, actual => {
+    // Nos quedamos con todos los productos MENOS el que queremos quitar
+    actual.items = actual.items.filter(
+      item => String(item.productoId) !== peticion.params.pid,
+    );
+  });
 
   respuesta.json(carrito);
 }));

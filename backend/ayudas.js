@@ -42,6 +42,15 @@ function convertirTipos(datos) {
     resultado.productoId = convertirEnId(resultado.productoId, 'productoId');
   }
 
+  if (typeof resultado.clienteId === 'string') {
+    resultado.clienteId = convertirEnId(resultado.clienteId, 'clienteId');
+  }
+
+  // El comprador dentro de un pedido
+  if (resultado.cliente && typeof resultado.cliente === 'object') {
+    resultado.cliente = convertirTipos(resultado.cliente);
+  }
+
   // Si la fecha no es válida, se deja igual para que la base la rechace
   if (typeof resultado.fecha === 'string' && !isNaN(Date.parse(resultado.fecha))) {
     resultado.fecha = new Date(resultado.fecha);
