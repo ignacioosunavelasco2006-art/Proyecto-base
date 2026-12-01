@@ -29,7 +29,9 @@ Joyeria/
 ├── package.json               # Dependencias y script de arranque
 ├── .gitignore                 # Excluye node_modules
 ├── public/                    # Frontend (lo sirve Express)
-│   ├── index.html             # Toda la interfaz
+│   ├── index.html             # Estructura de la página
+│   ├── estilos.css            # Diseño: colores y distribución
+│   ├── app.js                 # Comportamiento: catálogo, carrito, pago y reportes
 │   └── img/                   # Fotos de productos y categorías
 ├── mongo-script.mongodb.js    # Crea la base, validaciones, índices y datos de ejemplo
 ├── nuevos.mongodb.js          # Agrega productos (pendientes y pulseras)

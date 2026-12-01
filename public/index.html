@@ -1,77 +1,66 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Joyería Boliviana</title>
-<style>
-body{font-family:Georgia,serif;margin:0;background:#faf7f2;color:#2b2b2b}
-header{background:#1f1a14;color:#e8d9b5;padding:14px 24px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
-header h1{margin:0;font-size:22px;flex:1}
-input,select,button{padding:8px 12px;font:inherit;border-radius:4px;border:1px solid #bbb}
-button{background:#b08d3c;color:#fff;border:0;cursor:pointer}button.sec{background:#777}
-nav{padding:12px 24px;display:flex;gap:8px;flex-wrap:wrap}nav button{background:#fff;color:#333;border:1px solid #ccc}nav button.on{background:#b08d3c;color:#fff}
-main{display:grid;grid-template-columns:1fr 340px;gap:20px;padding:0 24px 24px}
-@media(max-width:800px){main{grid-template-columns:1fr}}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px}
-.card{background:#fff;border-radius:6px;padding:10px;box-shadow:0 1px 4px #0002}
-.card img{width:100%;border-radius:4px;cursor:pointer}.card h3{font-size:15px;margin:6px 0}
-aside,.box{background:#fff;padding:14px;border-radius:6px;box-shadow:0 1px 4px #0002}
-table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:4px;border-bottom:1px solid #eee;text-align:left}
-#modal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center}
-#modal .box{max-width:560px;width:90%;max-height:90vh;overflow:auto}
-#modal .thumbs img{width:32%;cursor:pointer}#modal .main{width:100%}
-.msg{padding:8px;border-radius:4px;margin-top:8px}.ok{background:#d9f2d9}.no{background:#f7d6d6}
-</style></head><body>
-<header><h1>Añadidos Bolivia</h1>
-<input id="q" placeholder="Buscar joya o reloj..."><button onclick="cargar()">Buscar</button>
-<button class="sec" onclick="reporte()">Reportes</button></header>
-<nav id="cats"></nav>
-<main><section><div class="grid" id="lista"></div></section>
-<aside><h3>🛒 Carrito</h3><div id="carrito"></div>
-<div id="pago" style="display:none"><hr>
-<input id="nom" placeholder="Nombre" style="width:94%;margin-bottom:6px"><input id="mail" placeholder="Email" style="width:94%;margin-bottom:6px">
-<select id="met" style="width:100%;margin-bottom:6px"><option value="tarjeta">Tarjeta de crédito</option><option value="paypal">PayPal</option></select>
-<input id="num" placeholder="N° tarjeta / cuenta PayPal" style="width:94%;margin-bottom:6px">
-<button onclick="pagar()" style="width:100%">Pagar pedido</button></div><div id="res"></div></aside></main>
-<div id="modal" onclick="if(event.target==this)this.style.display='none'"><div class="box" id="det"></div></div>
-<script>
-let cat='',cartId=localStorage.getItem('cartId'),cart={items:[],total:0};
-const $=id=>document.getElementById(id),api=(u,m='GET',b)=>fetch('/api'+u,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined}).then(r=>r.json());
-async function init(){
- const cs=await api('/categorias');
- $('cats').innerHTML=`<button class="on" onclick="setCat('',this)">Todo</button>`+cs.map(c=>`<button onclick="setCat('${c.slug}',this)">${c.nombre}</button>`).join('');
- if(cartId){cart=await api('/carritos/'+cartId);if(!cart||cart.estado!=='activo')cartId=null}
- if(!cartId){cart=await api('/carritos','POST');cartId=cart._id;localStorage.setItem('cartId',cartId)}
- cargar();dibujar();
-}
-function setCat(c,b){cat=c;document.querySelectorAll('nav button').forEach(x=>x.className='');b.className='on';cargar()}
-async function cargar(){
- const ps=await api(`/productos?categoria=${cat}&q=${encodeURIComponent($('q').value)}`);
- $('lista').innerHTML=ps.map(p=>`<div class="card"><img src="${p.imagenes[0]}" onclick="ver('${p._id}')"><h3>${p.nombre}</h3>
- <small>${p.descripcion}</small><br><small>${Object.entries(p.atributos).map(([k,v])=>k+': '+v).join(' · ')}</small>
- <p><b>${p.precio} BOB</b> <button onclick="add('${p._id}')">Añadir</button></p></div>`).join('')||'<p>Sin resultados</p>';
-}
-async function ver(id){
- const p=await api('/ver/'+id);
- $('det').innerHTML=`<img class="main" id="big" src="${p.imagenes[0]}"><div class="thumbs">${p.imagenes.map(i=>`<img src="${i}" onclick="$('big').src='${i}'">`).join('')}</div>
- <h2>${p.nombre}</h2><p>${p.descripcion}</p><p>${Object.entries(p.atributos).map(([k,v])=>k+': '+v).join('<br>')}</p>
- <p><b>${p.precio} BOB</b> <button onclick="add('${p._id}')">Añadir al carrito</button></p>`;
- $('modal').style.display='flex';
-}
-async function add(id){cart=await api(`/carritos/${cartId}/items`,'POST',{productoId:id,cantidad:1});dibujar()}
-async function quitar(id){cart=await api(`/carritos/${cartId}/items/${id}`,'DELETE');dibujar()}
-function dibujar(){
- $('carrito').innerHTML=cart.items.length?`<table><tr><th>#</th><th>Producto</th><th>Cant</th><th>BOB</th><th></th></tr>`+
- cart.items.map((i,n)=>`<tr><td>${n+1}</td><td>${i.nombre}</td><td>${i.cantidad}</td><td>${(i.precio*i.cantidad).toFixed(2)}</td><td><a href="#" onclick="quitar('${i.productoId}');return false">✕</a></td></tr>`).join('')+
- `</table><p><b>Total: ${cart.total.toFixed(2)} BOB</b></p>`:'<p>Vacío</p>';
- $('pago').style.display=cart.items.length?'block':'none';
-}
-async function pagar(){
- const p=await api(`/carritos/${cartId}/checkout`,'POST',{metodo:$('met').value,numero:$('num').value||'0000',cliente:{nombre:$('nom').value,email:$('mail').value}});
- if(p.error){$('res').innerHTML=`<div class="msg no">${p.error}</div>`;return}
- if(p.pago.aprobado){$('res').innerHTML=`<div class="msg ok">✅ Pedido #${p.numero} pagado. Total ${p.total} BOB</div>`;localStorage.removeItem('cartId');cartId=null;init()}
- else $('res').innerHTML=`<div class="msg no">❌ Pago rechazado (pedido #${p.numero}). Intenta de nuevo.</div>`;
-}
-async function reporte(){
- const r=await api('/reportes'),t=(l,a,k)=>`<h3>${l}</h3><table>`+a.map(p=>`<tr><td>${p.nombre}</td><td>${p.contadores[k]}</td></tr>`).join('')+'</table>';
- $('det').innerHTML=t('👁 Más vistos',r.masVistos,'vistas')+t('🛍 Más comprados',r.masComprados,'compras');$('modal').style.display='flex';
-}
-init();
-</script></body></html>
+<!doctype html>
+<html lang="es">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Joyería Boliviana</title>
+  <link rel="stylesheet" href="estilos.css">
+</head>
+
+<body>
+
+  <!-- ============ CABECERA: título, buscador y reportes ============ -->
+  <header>
+    <h1>Añadidos Bolivia</h1>
+    <input id="q" placeholder="Buscar joya o reloj...">
+    <button onclick="cargarProductos()">Buscar</button>
+    <button class="sec" onclick="mostrarReportes()">Reportes</button>
+  </header>
+
+  <!-- ============ CATEGORÍAS (los botones los crea app.js) ========= -->
+  <nav id="cats"></nav>
+
+  <main>
+
+    <!-- ============ CATÁLOGO (los productos los crea app.js) ======= -->
+    <section>
+      <div class="grid" id="lista"></div>
+    </section>
+
+    <!-- ============ CARRITO Y PAGO ================================= -->
+    <aside>
+      <h3>🛒 Carrito</h3>
+
+      <!-- Tabla con los productos del carrito -->
+      <div id="carrito"></div>
+
+      <!-- Formulario de pago: oculto mientras el carrito esté vacío -->
+      <div id="pago" style="display:none">
+        <hr>
+        <input id="nom" placeholder="Nombre">
+        <input id="mail" placeholder="Email">
+        <select id="met">
+          <option value="tarjeta">Tarjeta de crédito</option>
+          <option value="paypal">PayPal</option>
+        </select>
+        <input id="num" placeholder="N° tarjeta / cuenta PayPal">
+        <button onclick="pagar()">Pagar pedido</button>
+      </div>
+
+      <!-- Mensaje de pago aprobado o rechazado -->
+      <div id="res"></div>
+    </aside>
+
+  </main>
+
+  <!-- ============ VENTANA EMERGENTE: detalle y reportes ============ -->
+  <!-- Se cierra al hacer clic en el fondo oscuro -->
+  <div id="modal" onclick="if(event.target==this)this.style.display='none'">
+    <div class="box" id="det"></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+
+</html>
