@@ -56,8 +56,16 @@ async function modificarCarrito(id, cambiar) {
   throw new ErrorDeApi(409, 'El carrito está cambiando. Intenta de nuevo');
 }
 
-// Crear un carrito vacío
-rutas.post('/carritos', manejarErrores(async (peticion, respuesta) => {
+// Crear un carrito vacío (es lo que hace la tienda)
+// Si se envían datos, la petición pasa al CRUD, que crea el carrito con ellos
+rutas.post('/carritos', manejarErrores(async (peticion, respuesta, siguiente) => {
+  const datos = peticion.body;
+
+  if (datos && Object.keys(datos).length > 0) {
+    siguiente();
+    return;
+  }
+
   const carrito = {
     items: [],
     total: 0,

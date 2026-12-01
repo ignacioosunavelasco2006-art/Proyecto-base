@@ -18,7 +18,7 @@ function convertirEnId(texto, campo = 'id') {
 // Envuelve una ruta: si algo falla, envía el error a errores.js
 function manejarErrores(ruta) {
   return (peticion, respuesta, siguiente) => {
-    ruta(peticion, respuesta).catch(siguiente);
+    ruta(peticion, respuesta, siguiente).catch(siguiente);
   };
 }
 

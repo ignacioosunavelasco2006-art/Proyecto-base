@@ -10,7 +10,7 @@ Aplicación web de una tienda en línea de joyas y relojes, hecha con **Node.js,
 - Detalle del producto con galería de fotos desde distintas perspectivas.
 - Carrito de compras con número secuencial, producto, cantidad, precio y total. No reserva stock.
 - Checkout con tarjeta de crédito o PayPal. El pago se aprueba de forma aleatoria con un **80 % de probabilidad**.
-- Reportes de **productos más vistos** y **más comprados**.
+- Reportes de **productos más vistos** y **más comprados**, con filtro por fechas en la API.
 - CRUD completo (API REST) de todas las colecciones.
 
 ## Tecnologías
@@ -120,7 +120,8 @@ Ejemplo de producto:
 
 - **`atributos` flexible:** cada tipo de joya tiene características distintas (talla y quilates en anillos, movimiento en relojes). En MongoDB cada documento guarda solo las suyas, sin columnas vacías ni migraciones.
 - **Imágenes incrustadas** en el producto: siempre se leen juntas, así se obtienen en una sola consulta.
-- **Contadores en el producto + colección `eventos`:** `$inc` es atómico y el ranking de más vistos o comprados es una consulta con `sort`. `eventos` conserva el historial con fecha para análisis futuros.
+- **Contadores en el producto:** `$inc` es atómico y cada producto muestra su total sin consultas extra.
+- **Reportes desde el historial:** más vistos se calcula con `aggregate` sobre `eventos`, y más comprados sobre los `pedidos` pagados. Así se puede filtrar por fechas y no aparecen productos sin actividad.
 - **Copia de nombre y precio en carrito y pedido:** si el precio cambia después, los pedidos históricos no se alteran, y no se necesitan joins.
 - **Categorías por `slug`:** filtros sin joins y URLs legibles.
 - **Seguridad del pago:** nunca se guarda el número completo; `referencia` tiene los últimos 4 dígitos de la tarjeta o la cuenta PayPal oculta (`an**`).
@@ -138,13 +139,13 @@ Ejemplo de producto:
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | `/api/productos?categoria=&q=` | Lista productos por categoría y/o búsqueda |
+| GET | `/api/catalogo?categoria=&q=` | Productos activos de la tienda, por categoría y/o búsqueda |
 | GET | `/api/ver/:id` | Detalle del producto; registra la vista |
 | POST | `/api/carritos` | Crea un carrito |
 | POST | `/api/carritos/:id/items` | Añade un producto (`{productoId, cantidad}`) |
 | DELETE | `/api/carritos/:id/items/:pid` | Quita un producto del carrito |
 | POST | `/api/carritos/:id/checkout` | Paga el pedido (`{metodo, numero, cliente}`) |
-| GET | `/api/reportes` | Más vistos y más comprados |
+| GET | `/api/reportes?desde=&hasta=` | Más vistos y más comprados (fechas opcionales `AAAA-MM-DD`, hora de Bolivia) |
 
 ### CRUD de todas las colecciones
 
@@ -157,6 +158,8 @@ Válido para `categorias`, `productos`, `clientes`, `carritos`, `pedidos` y `eve
 | GET | `/api/:coleccion/:id` | Leer uno |
 | PUT | `/api/:coleccion/:id` | Actualizar |
 | DELETE | `/api/:coleccion/:id` | Borrar |
+
+`POST /api/carritos` sin datos crea un carrito vacío (responde 200). Con datos (`items`, `total`, `estado`) lo crea con ellos (responde 201). `GET /api/productos` incluye los productos inactivos.
 
 Ejemplo (PowerShell):
 

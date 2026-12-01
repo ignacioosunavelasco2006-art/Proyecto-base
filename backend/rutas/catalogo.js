@@ -27,8 +27,9 @@ function escaparBusqueda(texto) {
   return texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// Lista de productos. Ejemplo: /api/productos?categoria=relojes&q=acero
-rutas.get('/productos', manejarErrores(async (peticion, respuesta) => {
+// Catálogo de la tienda. Ejemplo: /api/catalogo?categoria=relojes&q=acero
+// (/api/productos es el CRUD y muestra también los inactivos)
+rutas.get('/catalogo', manejarErrores(async (peticion, respuesta) => {
   const categoria = leerTexto(peticion.query.categoria, 'categoria');
   const busqueda = leerTexto(peticion.query.q, 'q');
 
