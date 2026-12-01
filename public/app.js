@@ -123,7 +123,7 @@ async function cargarProductos() {
   const busqueda = encodeURIComponent(elemento('q').value);
 
   const productos = await llamarApi(
-    `/productos?categoria=${categoriaActual}&q=${busqueda}`
+    `/catalogo?categoria=${categoriaActual}&q=${busqueda}`
   );
 
   const tarjetas = productos.map(crearTarjeta).join('');
@@ -310,20 +310,37 @@ function mostrarMensaje(tipo, texto) {
 async function mostrarReportes() {
   const reportes = await llamarApi('/reportes');
 
+  if (reportes.error) {
+    mostrarMensaje('no', reportes.error);
+    return;
+  }
+
+  const vistos = reportes.masVistos.map(producto => [producto.nombre, producto.vistas]);
+
+  const comprados = reportes.masComprados.map(producto =>
+    [producto.nombre, producto.unidades, producto.ingresos.toFixed(2)]
+  );
+
   elemento('det').innerHTML =
-    crearTablaReporte('👁 Más vistos', reportes.masVistos, 'vistas') +
-    crearTablaReporte('🛍 Más comprados', reportes.masComprados, 'compras');
+    crearTablaReporte('👁 Más vistos', ['Producto', 'Vistas'], vistos) +
+    crearTablaReporte('🛍 Más comprados', ['Producto', 'Unidades', MONEDA], comprados);
 
   elemento('modal').style.display = 'flex';
 }
 
-// contador: 'vistas' o 'compras'
-function crearTablaReporte(titulo, productos, contador) {
-  const filas = productos.map(producto =>
-    `<tr><td>${producto.nombre}</td><td>${producto.contadores[contador]}</td></tr>`
-  );
+// columnas: títulos de la tabla; filas: lista de listas con los valores
+function crearTablaReporte(titulo, columnas, filas) {
+  if (filas.length === 0) {
+    return `<h3>${titulo}</h3><p>Todavía no hay datos</p>`;
+  }
 
-  return `<h3>${titulo}</h3><table>${filas.join('')}</table>`;
+  const cabecera = columnas.map(columna => `<th>${columna}</th>`).join('');
+
+  const cuerpo = filas.map(fila =>
+    `<tr>${fila.map(valor => `<td>${valor}</td>`).join('')}</tr>`
+  ).join('');
+
+  return `<h3>${titulo}</h3><table><tr>${cabecera}</tr>${cuerpo}</table>`;
 }
 
 
