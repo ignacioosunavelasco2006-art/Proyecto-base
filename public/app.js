@@ -10,6 +10,7 @@
 //    6. Carrito
 //    7. Pago
 //    8. Reportes
+//    9. Ventana emergente
 // =====================================================================
 
 
@@ -19,6 +20,14 @@
 
 // Cómo se muestra la moneda en pantalla (en la base se guarda como "BOB")
 const MONEDA = 'Bs.';
+
+// Nombres bonitos para las características de los productos.
+// Si una no está aquí, se arma el nombre automáticamente.
+const NOMBRES_DE_ATRIBUTOS = {
+  largo_cm: ['Largo', 'cm'],
+  peso_g: ['Peso', 'g'],
+  resistenteAgua: ['Resistente al agua'],
+};
 
 // Categoría elegida ('' significa "Todo")
 let categoriaActual = '';
@@ -43,7 +52,7 @@ function elemento(id) {
 }
 
 // Habla con el backend (server.js) y devuelve su respuesta
-//   ruta:   por ejemplo '/productos'
+//   ruta:   por ejemplo '/catalogo'
 //   metodo: 'GET' (pedir), 'POST' (enviar) o 'DELETE' (borrar)
 //   datos:  lo que se envía, si hace falta
 async function llamarApi(ruta, metodo = 'GET', datos) {
@@ -56,6 +65,50 @@ async function llamarApi(ruta, metodo = 'GET', datos) {
   return respuesta.json();
 }
 
+// Convierte un texto para mostrarlo sin que se interprete como HTML.
+// Úsala siempre con datos que vienen de la base o del usuario.
+function limpiar(valor) {
+  const simbolos = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+  return String(valor ?? '').replace(/[&<>"']/g, simbolo => simbolos[simbolo]);
+}
+
+// 2480 -> "2.480 Bs."     10.5 -> "10,50 Bs."
+function formatearPrecio(numero) {
+  const decimales = Number.isInteger(numero) ? 0 : 2;
+
+  const texto = new Intl.NumberFormat('de-DE', {
+    minimumFractionDigits: decimales,
+    maximumFractionDigits: 2,
+  }).format(numero);
+
+  return `${texto} ${MONEDA}`;
+}
+
+// { largo_cm: 45 } -> [{ nombre: 'Largo', valor: '45 cm' }]
+function leerAtributos(atributos = {}) {
+  return Object.entries(atributos).map(([clave, valor]) => {
+    // "resistenteAgua" o "alto_total" -> "Resistente agua", "Alto total"
+    const automatico = clave
+      .replace(/_/g, ' ')
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .toLowerCase();
+
+    const [nombre, unidad] = NOMBRES_DE_ATRIBUTOS[clave]
+      || [automatico.charAt(0).toUpperCase() + automatico.slice(1)];
+
+    let texto = valor;
+
+    if (typeof valor === 'boolean') {
+      texto = valor ? 'Sí' : 'No';
+    } else if (unidad) {
+      texto = `${valor} ${unidad}`;
+    }
+
+    return { nombre, valor: texto };
+  });
+}
+
 
 // ---------------------------------------------------------------------
 // 3. INICIO DE LA PÁGINA
@@ -65,13 +118,13 @@ async function iniciar() {
   // Paso 1: crear los botones de categorías
   const categorias = await llamarApi('/categorias');
 
-  const botonTodo = `<button class="on" onclick="elegirCategoria('', this)">Todo</button>`;
+  const todas = [{ slug: '', nombre: 'Todo' }, ...categorias];
 
-  const botones = categorias.map(categoria =>
-    `<button onclick="elegirCategoria('${categoria.slug}', this)">${categoria.nombre}</button>`
-  );
-
-  elemento('cats').innerHTML = botonTodo + botones.join('');
+  elemento('cats').innerHTML = todas.map(categoria => `
+    <button type="button" class="${categoria.slug === '' ? 'on' : ''}"
+            data-slug="${limpiar(categoria.slug)}" onclick="elegirCategoria(this)">
+      ${limpiar(categoria.nombre)}
+    </button>`).join('');
 
   // Paso 2: recuperar o crear el carrito
   await prepararCarrito();
@@ -106,49 +159,70 @@ async function prepararCarrito() {
 // ---------------------------------------------------------------------
 
 // Se ejecuta al hacer clic en una categoría
-function elegirCategoria(slug, botonElegido) {
-  categoriaActual = slug;
+function elegirCategoria(botonElegido) {
+  categoriaActual = botonElegido.dataset.slug;
 
   // Quitar el resaltado a todos y ponerlo solo en el elegido
-  document.querySelectorAll('nav button').forEach(boton => {
+  document.querySelectorAll('#cats button').forEach(boton => {
     boton.className = '';
   });
   botonElegido.className = 'on';
 
+  elemento('titulo').textContent = categoriaActual
+    ? botonElegido.textContent.trim()
+    : 'Todos los productos';
+
+  cargarProductos();
+}
+
+// Se ejecuta al enviar el buscador
+function buscar(evento) {
+  evento.preventDefault();       // evita que la página se recargue
   cargarProductos();
 }
 
 // Pide los productos (según categoría y búsqueda) y los dibuja
 async function cargarProductos() {
+  const categoria = encodeURIComponent(categoriaActual);
   const busqueda = encodeURIComponent(elemento('q').value);
 
-  const productos = await llamarApi(
-    `/catalogo?categoria=${categoriaActual}&q=${busqueda}`
-  );
+  const productos = await llamarApi(`/catalogo?categoria=${categoria}&q=${busqueda}`);
 
-  const tarjetas = productos.map(crearTarjeta).join('');
+  if (productos.error) {
+    elemento('resultados').textContent = '';
+    elemento('lista').innerHTML = `<p class="vacio">${limpiar(productos.error)}</p>`;
+    return;
+  }
 
-  elemento('lista').innerHTML = tarjetas || '<p>Sin resultados</p>';
+  elemento('resultados').textContent =
+    productos.length === 1 ? '1 producto' : `${productos.length} productos`;
+
+  elemento('lista').innerHTML = productos.map(crearTarjeta).join('')
+    || '<p class="vacio">Sin resultados. Prueba con otra búsqueda o categoría.</p>';
 }
 
 // Devuelve el HTML de la tarjeta de un producto
 function crearTarjeta(producto) {
-  // Ejemplo: "material: Plata 925 · largo_cm: 45"
-  const caracteristicas = Object.entries(producto.atributos)
-    .map(([nombre, valor]) => nombre + ': ' + valor)
-    .join(' · ');
+  const etiquetas = leerAtributos(producto.atributos)
+    .map(({ nombre, valor }) => `<li>${limpiar(nombre)}: ${limpiar(valor)}</li>`)
+    .join('');
 
   return `
-    <div class="card">
-      <img src="${producto.imagenes[0]}" onclick="verDetalle('${producto._id}')">
-      <h3>${producto.nombre}</h3>
-      <small>${producto.descripcion}</small><br>
-      <small>${caracteristicas}</small>
-      <p>
-        <b>${producto.precio} ${MONEDA}</b>
-        <button onclick="agregarAlCarrito('${producto._id}')">Añadir</button>
-      </p>
-    </div>`;
+    <article class="tarjeta">
+      <button type="button" class="foto" onclick="verDetalle('${producto._id}')"
+              aria-label="Ver detalle de ${limpiar(producto.nombre)}">
+        <img src="${limpiar(producto.imagenes[0])}" alt="${limpiar(producto.nombre)}" loading="lazy">
+      </button>
+      <div class="tarjeta-texto">
+        <h3>${limpiar(producto.nombre)}</h3>
+        <p class="tenue">${limpiar(producto.descripcion)}</p>
+        <ul class="etiquetas">${etiquetas}</ul>
+        <div class="tarjeta-pie">
+          <span class="precio">${formatearPrecio(producto.precio)}</span>
+          <button type="button" class="boton" onclick="agregarAlCarrito('${producto._id}')">Añadir</button>
+        </div>
+      </div>
+    </article>`;
 }
 
 
@@ -160,28 +234,42 @@ async function verDetalle(id) {
   // Pedir el producto (el backend aprovecha para contar la vista)
   const producto = await llamarApi('/ver/' + id);
 
-  // Fotos pequeñas: al hacer clic cambian la foto grande
-  const miniaturas = producto.imagenes
-    .map(imagen => `<img src="${imagen}" onclick="elemento('big').src='${imagen}'">`)
+  if (producto.error) {
+    mostrarMensaje('no', producto.error);
+    return;
+  }
+
+  // Fotos pequeñas (solo si hay más de una): cambian la foto grande
+  const miniaturas = producto.imagenes.length < 2 ? '' : producto.imagenes
+    .map((imagen, posicion) => `
+      <button type="button" class="foto" onclick="cambiarFoto(this)" aria-label="Foto ${posicion + 1}">
+        <img src="${limpiar(imagen)}" alt="">
+      </button>`)
     .join('');
 
-  const caracteristicas = Object.entries(producto.atributos)
-    .map(([nombre, valor]) => nombre + ': ' + valor)
-    .join('<br>');
+  const caracteristicas = leerAtributos(producto.atributos)
+    .map(({ nombre, valor }) => `<div><dt>${limpiar(nombre)}</dt><dd>${limpiar(valor)}</dd></div>`)
+    .join('');
 
-  elemento('det').innerHTML = `
-    <img class="main" id="big" src="${producto.imagenes[0]}">
-    <div class="thumbs">${miniaturas}</div>
-    <h2>${producto.nombre}</h2>
-    <p>${producto.descripcion}</p>
-    <p>${caracteristicas}</p>
-    <p>
-      <b>${producto.precio} ${MONEDA}</b>
-      <button onclick="agregarAlCarrito('${producto._id}')">Añadir al carrito</button>
-    </p>`;
+  abrirVentana(`
+    <div class="detalle">
+      <div>
+        <img class="foto-grande" id="big" src="${limpiar(producto.imagenes[0])}" alt="${limpiar(producto.nombre)}">
+        <div class="miniaturas">${miniaturas}</div>
+      </div>
+      <div class="detalle-texto">
+        <h2>${limpiar(producto.nombre)}</h2>
+        <p class="tenue">${limpiar(producto.descripcion)}</p>
+        <p class="precio">${formatearPrecio(producto.precio)}</p>
+        <dl class="caracteristicas">${caracteristicas}</dl>
+        <button type="button" class="boton ancho"
+                onclick="agregarAlCarrito('${producto._id}'); cerrarVentana()">Añadir al carrito</button>
+      </div>
+    </div>`);
+}
 
-  // Mostrar la ventana
-  elemento('modal').style.display = 'flex';
+function cambiarFoto(miniatura) {
+  elemento('big').src = miniatura.querySelector('img').src;
 }
 
 
@@ -225,30 +313,38 @@ async function actualizarCarrito(respuesta) {
 function dibujarCarrito() {
   const hayProductos = carrito.items.length > 0;
 
+  // Número de unidades junto al botón "Carrito" de la cabecera
+  elemento('contador').textContent =
+    carrito.items.reduce((suma, item) => suma + item.cantidad, 0);
+
   // El formulario de pago solo se ve si hay productos
   elemento('pago').style.display = hayProductos ? 'block' : 'none';
 
   if (!hayProductos) {
-    elemento('carrito').innerHTML = '<p>Vacío</p>';
+    elemento('carrito').innerHTML = '<p class="vacio">Tu carrito está vacío</p>';
     return;
   }
 
   // Una fila por producto, numeradas 1, 2, 3...
   const filas = carrito.items.map((item, posicion) => `
-    <tr>
-      <td>${posicion + 1}</td>
-      <td>${item.nombre}</td>
-      <td>${item.cantidad}</td>
-      <td>${(item.precio * item.cantidad).toFixed(2)}</td>
-      <td><a href="#" onclick="quitarDelCarrito('${item.productoId}'); return false">✕</a></td>
-    </tr>`);
+    <li class="item">
+      <span class="item-numero">${posicion + 1}</span>
+      <div>
+        <p class="item-nombre">${limpiar(item.nombre)}</p>
+        <p class="tenue">${item.cantidad} × ${formatearPrecio(item.precio)}</p>
+      </div>
+      <span class="item-subtotal">${formatearPrecio(item.precio * item.cantidad)}</span>
+      <button type="button" class="quitar" onclick="quitarDelCarrito('${limpiar(item.productoId)}')"
+              aria-label="Quitar ${limpiar(item.nombre)}">✕</button>
+    </li>`);
 
   elemento('carrito').innerHTML = `
-    <table>
-      <tr><th>#</th><th>Producto</th><th>Cant</th><th>${MONEDA}</th><th></th></tr>
-      ${filas.join('')}
-    </table>
-    <p><b>Total: ${carrito.total.toFixed(2)} ${MONEDA}</b></p>`;
+    <ol class="items">${filas.join('')}</ol>
+    <p class="total"><span>Total</span> <span class="precio">${formatearPrecio(carrito.total)}</span></p>`;
+}
+
+function irAlCarrito() {
+  elemento('panelCarrito').scrollIntoView();
 }
 
 
@@ -256,14 +352,33 @@ function dibujarCarrito() {
 // 7. PAGO
 // ---------------------------------------------------------------------
 
-async function pagar() {
+// Cambia el texto del último campo según el método elegido
+function cambiarMetodo() {
+  const esTarjeta = elemento('met').value === 'tarjeta';
+  const campo = elemento('num');
+
+  elemento('etiquetaNum').textContent = esTarjeta ? 'Número de tarjeta' : 'Cuenta PayPal';
+  campo.placeholder = esTarjeta ? 'De 13 a 19 dígitos' : 'correo@ejemplo.com';
+  campo.inputMode = esTarjeta ? 'numeric' : 'email';
+  campo.value = '';
+}
+
+async function pagar(evento) {
+  evento?.preventDefault();      // evita que la página se recargue
+
   if (pagando) return;
   pagando = true;
+
+  const boton = elemento('botonPagar');
+  boton.disabled = true;
+  boton.textContent = 'Procesando…';
 
   try {
     await enviarPago();
   } finally {
     pagando = false;
+    boton.disabled = false;
+    boton.textContent = 'Pagar pedido';
   }
 }
 
@@ -286,20 +401,24 @@ async function enviarPago() {
   }
 
   if (pedido.pago.aprobado) {
-    mostrarMensaje('ok', `✅ Pedido #${pedido.numero} pagado. Total ${pedido.total} ${MONEDA}`);
+    mostrarMensaje('ok', `Pedido #${pedido.numero} pagado. Total: ${formatearPrecio(pedido.total)}`);
+
+    // Borrar el número de tarjeta o cuenta del formulario
+    elemento('num').value = '';
 
     // Ese carrito ya se usó: empezamos uno nuevo
     localStorage.removeItem('cartId');
     carritoId = null;
     await prepararCarrito();
   } else {
-    mostrarMensaje('no', `❌ Pago rechazado (pedido #${pedido.numero}). Intenta de nuevo.`);
+    mostrarMensaje('no', `Pago rechazado (pedido #${pedido.numero}). Intenta de nuevo.`);
   }
 }
 
 // tipo: 'ok' (verde) o 'no' (rojo)
 function mostrarMensaje(tipo, texto) {
-  elemento('res').innerHTML = `<div class="msg ${tipo}">${texto}</div>`;
+  elemento('res').innerHTML = `<div class="msg ${tipo}">${limpiar(texto)}</div>`;
+  elemento('res').scrollIntoView({ block: 'nearest' });
 }
 
 
@@ -315,33 +434,61 @@ async function mostrarReportes() {
     return;
   }
 
-  const vistos = reportes.masVistos.map(producto => [producto.nombre, producto.vistas]);
-
-  const comprados = reportes.masComprados.map(producto =>
-    [producto.nombre, producto.unidades, producto.ingresos.toFixed(2)]
+  const vistos = reportes.masVistos.map(producto =>
+    [producto.nombre, producto.vistas]
   );
 
-  elemento('det').innerHTML =
-    crearTablaReporte('👁 Más vistos', ['Producto', 'Vistas'], vistos) +
-    crearTablaReporte('🛍 Más comprados', ['Producto', 'Unidades', MONEDA], comprados);
+  const comprados = reportes.masComprados.map(producto =>
+    [producto.nombre, producto.unidades, formatearPrecio(producto.ingresos)]
+  );
 
-  elemento('modal').style.display = 'flex';
+  abrirVentana(
+    crearTablaReporte('Más vistos', ['Producto', 'Vistas'], vistos) +
+    crearTablaReporte('Más comprados', ['Producto', 'Unidades', 'Ingresos'], comprados)
+  );
 }
 
 // columnas: títulos de la tabla; filas: lista de listas con los valores
 function crearTablaReporte(titulo, columnas, filas) {
   if (filas.length === 0) {
-    return `<h3>${titulo}</h3><p>Todavía no hay datos</p>`;
+    return `<section class="reporte"><h2>${titulo}</h2><p class="tenue">Todavía no hay datos</p></section>`;
   }
 
-  const cabecera = columnas.map(columna => `<th>${columna}</th>`).join('');
+  const cabecera = ['#', ...columnas].map(columna => `<th>${columna}</th>`).join('');
 
-  const cuerpo = filas.map(fila =>
-    `<tr>${fila.map(valor => `<td>${valor}</td>`).join('')}</tr>`
-  ).join('');
+  const cuerpo = filas.map((fila, posicion) => {
+    const celdas = [posicion + 1, ...fila].map(valor => `<td>${limpiar(valor)}</td>`).join('');
+    return `<tr>${celdas}</tr>`;
+  }).join('');
 
-  return `<h3>${titulo}</h3><table><tr>${cabecera}</tr>${cuerpo}</table>`;
+  return `
+    <section class="reporte">
+      <h2>${titulo}</h2>
+      <table><tr>${cabecera}</tr>${cuerpo}</table>
+    </section>`;
 }
+
+
+// ---------------------------------------------------------------------
+// 9. VENTANA EMERGENTE
+// ---------------------------------------------------------------------
+
+function abrirVentana(contenido) {
+  elemento('det').innerHTML = contenido;
+  elemento('modal').classList.add('abierta');
+  document.documentElement.classList.add('sin-desplazar');
+}
+
+function cerrarVentana() {
+  elemento('modal').classList.remove('abierta');
+  document.documentElement.classList.remove('sin-desplazar');
+}
+
+document.addEventListener('keydown', evento => {
+  if (evento.key === 'Escape') {
+    cerrarVentana();
+  }
+});
 
 
 // ---------------------------------------------------------------------
