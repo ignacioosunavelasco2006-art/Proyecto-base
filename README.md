@@ -29,7 +29,6 @@ Joyeria/
 ├── backend/
 │   ├── conexion.js            # Conexión a MongoDB
 │   ├── ayudas.js              # Funciones compartidas
-│   ├── datosDeEjemplo.js      # Datos iniciales si la base está vacía
 │   └── rutas/
 │       ├── reportes.js        # Más vistos y más comprados
 │       ├── catalogo.js        # Lista, búsqueda y detalle de productos
@@ -43,12 +42,9 @@ Joyeria/
 │   ├── estilos.css            # Diseño: colores y distribución
 │   ├── app.js                 # Comportamiento: catálogo, carrito, pago y reportes
 │   └── img/                   # Fotos de productos y categorías
-├── mongo-script.mongodb.js    # Crea la base, validaciones, índices y datos de ejemplo
-├── nuevos.mongodb.js          # Agrega productos (pendientes y pulseras)
-├── precios.mongodb.js         # Cambia precios
-├── imagenes.mongodb.js        # Cambia fotos de productos
-├── arreglo.mongodb.js         # Corrige rutas de imágenes
-└── moneda.mongodb.js          # Convierte precios de EUR a BOB (ejecutar UNA sola vez)
+└── basedatos/
+    ├── esquema.mongodb.js     # Reglas e índices de las 6 colecciones
+    └── datos.mongodb.js       # Categorías y productos iniciales
 ```
 
 ## Requisitos
@@ -60,14 +56,23 @@ Joyeria/
 
 ## Instalación y ejecución
 
+### 1. Crear la base de datos (solo la primera vez)
+
+En Studio 3T (IntelliShell) o en VS Code (extensión MongoDB, botón ▶ **Play**), conectado a `mongodb://127.0.0.1:27017`, ejecuta completos y en este orden:
+
+1. `basedatos/esquema.mongodb.js`
+2. `basedatos/datos.mongodb.js`
+
+> ⚠️ `esquema.mongodb.js` **borra todos los datos** de las colecciones de `joyeria`. Vuelve a ejecutarlo solo si quieres empezar de cero.
+
+### 2. Arrancar la aplicación
+
 ```bash
 npm install
 npm start
 ```
 
 Abre **http://localhost:3000** en el navegador.
-
-La primera vez, si la base `joyeria` está vacía, el servidor crea solo las categorías y 20 productos de ejemplo.
 
 ### Usar MongoDB Atlas (opcional)
 
@@ -78,17 +83,9 @@ npm start
 
 No escribas la cadena de conexión dentro del código.
 
-### Cargar los datos con el script de MongoDB (opcional)
-
-1. Conecta VS Code (extensión MongoDB) a `mongodb://127.0.0.1:27017`.
-2. Abre `mongo-script.mongodb.js` y pulsa ▶ **Play**.
-
-> ⚠️ Este script **borra y recrea** la base `joyeria`. Úsalo una sola vez, antes de arrancar la app.
-> ⚠️ `moneda.mongodb.js` multiplica los precios cada vez que se ejecuta. Ejecútalo una sola vez.
-
 ## Imágenes
 
-Las fotos están en `public/img` y se referencian en la base como `/img/archivo.jpg`. Para cambiarlas, copia la foto a esa carpeta y actualiza el campo `imagenes` del producto (ver `imagenes.mongodb.js`). Los nombres deben coincidir exactamente, incluida la extensión.
+Las fotos están en `public/img` y se referencian en la base como `/img/archivo.jpg`. Para cambiarlas, copia la foto a esa carpeta y actualiza el campo `imagenes` del producto (ver las instrucciones en `basedatos/datos.mongodb.js`). Los nombres deben coincidir exactamente, incluida la extensión.
 
 ## Esquema de la base de datos
 
@@ -123,7 +120,8 @@ Ejemplo de producto:
 - **Copia de nombre y precio en carrito y pedido:** si el precio cambia después, los pedidos históricos no se alteran, y no se necesitan joins.
 - **Categorías por `slug`:** filtros sin joins y URLs legibles.
 - **Seguridad del pago:** solo se guardan los últimos 4 dígitos (`referencia`), nunca el número completo.
-- **Índices:** `categoriaSlug` para el listado, índice de texto en nombre y descripción, `sku` único.
+- **Validación en las 6 colecciones:** `$jsonSchema` exige los campos y tipos necesarios, pero permite campos extra.
+- **Índices:** `sku`, `slug` y `email` únicos; `categoriaSlug` para el listado; texto en nombre y descripción; contadores para los reportes; fecha en `pedidos` y `eventos`.
 - **Sin control de stock**, según lo pedido en el enunciado.
 
 ## API REST
@@ -169,7 +167,7 @@ Invoke-RestMethod http://localhost:3000/api/categorias
 
 ## Limitaciones conocidas
 
-- El CRUD genérico no valida los datos (en producción conviene validación de esquema o Joi).
+- La base valida los datos, pero los mensajes de error todavía son poco claros.
 - El número de pedido se calcula con `countDocuments`; con compras simultáneas podría repetirse (en producción, usar un contador atómico).
 - No hay panel de administración visual: el CRUD se usa por la API o desde el cliente de MongoDB.
 - El pago es una simulación; no hay pasarela real.
